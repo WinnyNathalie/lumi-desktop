@@ -1,0 +1,69 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running unittests src/main.rs (target/debug/deps/lumi-86a273385391afaa)
+
+running 25 tests
+test ground::tests::release_always_lands ... ok
+test ground::tests::pause_once_then_sit ... ok
+test rhythm::tests::attention_is_edge_triggered ... ok
+test ground::tests::route_reverses_instead_of_short_shuffle ... ok
+test rhythm::tests::balanced_workday ... ok
+test rhythm::tests::priority ... ok
+test rhythm::tests::varied_deadlines ... ok
+test tests::animation ... ok
+test tests::config ... ok
+test rhythm::tests::pointer_corridor ... ok
+test rhythm::tests::no_catchup ... ok
+test rhythm::tests::greetings ... ok
+test rhythm::tests::laptop_pause ... ok
+test rhythm::tests::music_phrases ... ok
+test rhythm::tests::peek_returns_or_cancels ... ok
+test tests::every_frame ... ok
+test tests::idle ... ok
+test tests::interrupt ... ok
+test tests::monitors ... ok
+test tests::roam ... ok
+test tests::priority ... ok
+test tests::tempo ... ok
+test tests::mirrored ... ok
+test rhythm::tests::feet_fixed ... ok
+test ground::tests::feet_visible ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+   Compiling lumi v0.4.3 (./)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.36s
+   Compiling windows_x86_64_msvc v0.52.6
+   Compiling proc-macro2 v1.0.113
+   Compiling simd-adler32 v0.3.10
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling adler2 v2.0.1
+   Compiling crc32fast v1.5.6
+   Compiling cfg-if v1.0.5
+   Compiling serde_core v1.0.230
+   Compiling zmij v1.0.23
+   Compiling serde_json v1.0.157
+   Compiling miniz_oxide v0.9.1
+   Compiling miniz_oxide v0.8.9
+   Compiling fdeflate v0.3.7
+    Checking windows-targets v0.52.6
+   Compiling itoa v1.0.19
+    Checking windows-result v0.2.0
+   Compiling memchr v2.8.4
+   Compiling bitflags v1.3.2
+    Checking windows-strings v0.1.0
+    Checking windows-sys v0.59.0
+   Compiling flate2 v1.2.0
+   Compiling syn v2.0.119
+   Compiling png v0.17.16
+   Compiling lumi v0.4.3 (./)
+   Compiling windows-implement v0.58.0
+   Compiling windows-interface v0.58.0
+    Checking windows-core v0.58.0
+    Checking windows v0.58.0
+warning: lumi@0.4.3: Compiler resource tidak tersedia. Ikon tray memakai cadangan.
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 9.96s
+   Compiling lumi v0.4.3 (./)
+warning: lumi@0.4.3: Compiler resource tidak tersedia. Ikon tray memakai cadangan.
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.82s
+    Finished `release` profile [optimized] target(s) in 0.07s
