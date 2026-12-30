@@ -1,0 +1,9 @@
+/target/
+/dist/
+*.exe
+*.pdb
+*.zip
+.env
+.env.*
+.vs/
+Thumbs.db
