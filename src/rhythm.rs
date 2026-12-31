@@ -12,6 +12,8 @@ pub struct Smart {
     peek_from: Option<i32>,
     peek_until: u64,
     peek_after: u64,
+    look_at: Option<i32>,
+    look_until: u64,
 }
 impl Smart {
     pub fn new(seed: u32) -> Self {
@@ -20,17 +22,30 @@ impl Smart {
             ..Self::default()
         }
     }
+    pub fn looking(&mut self, now: u64, x: i32) -> bool {
+        if let (Some(mark), Some(target)) = (self.look_at, self.target) {
+            if (target - mark).signum() == (target - x).signum()
+                && (target - x).abs() <= (target - mark).abs()
+            {
+                self.look_at = None;
+                self.look_until = now + 950;
+            }
+        }
+        self.target.is_some() && now < self.look_until
+    }
     fn pick(&mut self, span: u32) -> u64 {
         self.rng = self.rng.wrapping_mul(1664525).wrapping_add(1013904223);
         ((self.rng as u64) * span as u64) >> 32
     }
     fn schedule(&mut self, t: u64) {
         self.next_face = t + 8000 + self.pick(10001);
-        self.next_walk = t + 25000 + self.pick(20001);
+        self.next_walk = t + 15000 + self.pick(10001);
         self.target = None;
         self.until = 0;
         self.peek_from = None;
         self.peek_until = 0;
+        self.look_at = None;
+        self.look_until = 0;
     }
     // Called on the existing UI timer. Drop stale deadlines instead of replaying missed actions.
     pub fn tick(
@@ -47,6 +62,8 @@ impl Smart {
             self.until = 0;
             self.peek_from = None;
             self.peek_until = 0;
+            self.look_at = None;
+            self.look_until = 0;
             return None;
         }
         if self.next_face == 0 || t.saturating_sub(self.last) > 3000 {
@@ -84,12 +101,15 @@ impl Smart {
             });
         }
         if t >= self.next_walk {
-            self.next_walk = t + 25000 + self.pick(20001);
-            let d = n * (400 + self.pick(301) as i32) / 100;
+            self.next_walk = t + 15000 + self.pick(10001);
+            let d = (n * (500 + self.pick(301) as i32) / 100).min((span.1 - span.0) / 2);
             let sign = if self.pick(2) == 0 { 1 } else { -1 };
             self.target = [x + sign * d, x - sign * d]
                 .into_iter()
                 .find(|v| (span.0..=span.1).contains(v));
+            if self.pick(3) == 0 {
+                self.look_at = self.target.map(|q| x + (q - x) / 2);
+            }
             if t >= self.peek_after
                 && self
                     .target
@@ -262,7 +282,7 @@ impl Attention {
         if left > 650 {
             Some((2, left - 650))
         } else {
-            Some((0, left))
+            Some((1, left))
         }
     }
 }
@@ -325,7 +345,7 @@ mod tests {
         for t in 0..500 {
             r.schedule(t);
             assert!((8000..=18000).contains(&(r.next_face - t)));
-            assert!((25000..=45000).contains(&(r.next_walk - t)));
+            assert!((15000..=25000).contains(&(r.next_walk - t)));
             faces.insert(r.next_face - t);
         }
         assert!(faces.len() > 300);
@@ -385,9 +405,26 @@ mod tests {
         assert!(r.target.is_none());
         step(&mut r, 400, true);
         assert!(step(&mut r, 90000, true).is_none());
-        assert!(r.next_walk >= 115000);
+        assert!(r.next_walk >= 105000);
         assert!(r.target.is_none());
     }
+    #[test]
+    fn pauses_once_mid_route_and_keeps_destination() {
+        for (start, midpoint, end) in [(0, 200, 400), (400, 200, 0)] {
+            let mut smart = Smart {
+                target: Some(end),
+                look_at: Some(midpoint),
+                ..Smart::default()
+            };
+            assert!(!smart.looking(100, start));
+            assert!(smart.looking(200, midpoint));
+            assert!(smart.looking(1149, midpoint));
+            assert!(!smart.looking(1150, midpoint));
+            assert!(!smart.looking(1151, midpoint));
+            assert_eq!(smart.target, Some(end));
+        }
+    }
+
     #[test]
     fn balanced_workday() {
         let mut r = Smart::new(32);
@@ -406,12 +443,12 @@ mod tests {
             if let Some(q) = r.target {
                 assert!(pose.is_none());
                 assert!((-1920..=-64).contains(&q));
-                assert!((256..=448).contains(&(q - x).abs()));
+                assert!((320..=512).contains(&(q - x).abs()));
                 x = q;
                 walks += 1
             }
         }
-        assert!((75..=144).contains(&walks));
+        assert!((145..=240).contains(&walks));
         assert!((120..450).contains(&poses));
         assert!((1..41).contains(&waves));
     }
@@ -460,7 +497,7 @@ mod tests {
         assert_eq!(a.tick(1, true, true, false), None);
         a.tick(20, true, false, true);
         assert_eq!(a.tick(100, true, true, false), Some((2, 800)));
-        assert_eq!(a.tick(900, true, true, false), Some((0, 650)));
+        assert_eq!(a.tick(900, true, true, false), Some((1, 650)));
         assert_eq!(a.tick(1550, true, true, false), None);
         a.tick(1600, true, false, true);
         assert_eq!(a.tick(1700, true, true, false), None);

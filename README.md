@@ -2,18 +2,35 @@
 
 ![Lumi](assets/lumi/f0.png)
 
-**v4.3 · Rust dan Win32**  
-Lumi adalah penguin pendamping desktop yang berjalan di atas taskbar, menemani sesi fokus, dan merespons musik. Aplikasi berjalan lokal, tanpa webcam atau perekaman layar.
+**v5.0.1 • Rust dan Win32**
+
+Ekstrak ZIP ke folder baru. Keluar dari Lumi lama lewat tray lalu jalankan Lumi.exe. Preferensi lama tetap digunakan. Semua gambar sudah tertanam di aplikasi.
+
+Pilih Pratinjau → Tidur sampai diklik. Lumi tidur selama sesi ini sampai kamu klik kiri, seret atau pilih pratinjau lain. Saat bangun normal dia menatap ke depan, memiringkan kepala lalu tersenyum. Setelah berjalan dia berdiri sebentar lalu menoleh. Mode Pintar menjadwalkan jalan setiap 15–25 detik saat aman. Mode Fokus dan Kurangi gerakan tetap diutamakan.
+
+Sebagian perjalanan Pintar punya jeda singkat di tengah rute. Lumi berdiri sejenak sebelum melanjutkan. Saat masuk tidur otomatis, Lumi memakai pose mengantuk sesaat. Pose memakai aset yang sudah ada.
+
+Klik kanan Lumi dan pilih Mulai bersama Windows untuk membuka Lumi otomatis saat masuk ke akun Windows. Aktifkan dari folder tempat Lumi.exe akan disimpan. Kalau memindahkan EXE, pilih menu itu dua kali untuk mendaftarkan lokasi baru. Centang menunjukkan pendaftaran Lumi. Windows juga bisa mematikan aplikasi startup melalui Settings → Apps → Startup.
+
+## Animasi 4.5
+
+**Jatuh dan mendarat.** Angkat Lumi lalu lepas di atas taskbar. Lumi berakselerasi, memendek sebentar saat menapak, lalu memantul kecil jika cukup tinggi. Pose di udara memakai tiga gambar angkat yang sudah ada. Kurangi gerakan atau penghemat baterai melewatkan animasi jatuh.
+
+## Patch performa 4.4
+
+Pesan ikon tray tidak lagi diteruskan ke dirinya sendiri saat menu terbuka. Timer animasi berhenti sementara selama menu aktif. Pergerakan kursor biasa tidak lagi memicu pembaruan jendela untuk setiap pesan mouse. Saat drag posisi tetap diperbarui dan koordinat akhir diambil saat dilepas.
+
+Keluar lewat tray sebelum membuka versi baru. Untuk membandingkan CPU, cek Task Manager dengan kursor jauh, saat menunjuk Lumi, saat menu terbuka dan sesudah menu ditutup. Opsional, jalankan .\check-cpu.ps1 dari PowerShell di paket Windows untuk pengukuran 10 detik per kondisi. Persentase memakai waktu CPU dibagi waktu nyata dan jumlah prosesor logis. Hasilnya bisa berbeda dari tampilan Task Manager. Skrip dan GUI belum diuji di Windows. Tidak ada pengukuran CPU aktual dari cloud Linux.
 
 ## Mulai
 
 Pilih **Keluar** di tray versi lama. Ekstrak paket baru dan jalankan Lumi.exe. Pengaturan v4 tetap dipakai. Pilih **Mode → Jelajah** untuk perjalanan lebih panjang atau **Mode → Pintar** untuk selingan saat bekerja.
 
 - Semua mode memakai batas bawah area kerja monitor sebagai lantai. Seret Lumi untuk mengubah posisi horizontal atau memindahkannya ke monitor lain. Setelah dilepas, Lumi kembali ke lantai dan mempertahankan mode. Tetap mempertahankan posisi horizontal.
-- Dalam Pintar, perjalanan saat bekerja sekitar 4–7 lebar sprite. Saat tidak aktif, Lumi menjelajah lebih jauh. Taskbar berjalan 6–11 lebar sprite dan Jelajah 9–16 lebar dengan kemungkinan berlari. Tujuan menyesuaikan ruang. Lumi bisa berhenti lebih awal dekat kursor.
-- Sebelum duduk, Lumi menapak sejenak. Mode Pratinjau hanya memperagakan satu siklus animasi di tempat.
+- Dalam Pintar, perjalanan saat bekerja sekitar 5–8 lebar sprite. Saat tidak aktif, Lumi menjelajah lebih jauh. Taskbar berjalan 6–11 lebar sprite dan Jelajah 9–16 lebar dengan kemungkinan berlari. Tujuan menyesuaikan ruang. Lumi bisa berhenti lebih awal dekat kursor.
+- Sebelum duduk, Lumi menapak sejenak. Kecuali tidur manual, Pratinjau memperagakan satu siklus animasi di tempat.
 
-Ekstrak ZIP ke folder yang kamu pilih. Buka Lumi.exe. Tidak perlu instalasi, login, jaringan atau hak admin. File ini hasil cross-build GNU, belum ditandatangani dan belum diuji pada Windows asli. Windows dapat memperingatkan tentang penerbit yang belum dikenal. Verifikasi hash dengan Get-FileHash atau build sendiri dari source.
+Ekstrak ZIP ke folder yang kamu pilih. Buka Lumi.exe. Tidak perlu instalasi, login atau hak admin untuk fungsi pendamping. File ini hasil cross-build GNU, belum ditandatangani dan belum diuji pada Windows asli. Windows dapat memperingatkan tentang penerbit yang belum dikenal. Verifikasi hash dengan Get-FileHash atau build sendiri dari source.
 
 Lumi muncul dekat sudut kanan bawah dan melambai. Klik singkat untuk senyum. Seret ke posisi yang kamu mau. Klik kanan Lumi atau klik ikon di tray (mungkin di balik panah) untuk menu. Buka lagi EXE untuk memunculkan Lumi yang disembunyikan. Pilih Keluar untuk menghentikan proses. Tidak mengaktifkan startup.
 

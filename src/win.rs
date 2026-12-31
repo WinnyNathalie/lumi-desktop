@@ -161,7 +161,7 @@ unsafe fn draw(h: HWND, p: POINT, n: i32, b: &[u8]) -> bool {
     DeleteDC(dc);
     ok != 0
 }
-const TRAY: u32 = WM_APP + 1;
+use crate::events::{OPEN_MENU, TRAY};
 const RESTORE: u32 = WM_APP + 2;
 unsafe fn tray(h: HWND, icon: HICON, cmd: u32, msg: &str) {
     let mut t: NOTIFYICONDATAW = zeroed();
@@ -182,8 +182,13 @@ unsafe fn tray(h: HWND, icon: HICON, cmd: u32, msg: &str) {
 }
 unsafe extern "system" fn proc(h: HWND, m: u32, w: usize, l: isize) -> isize {
     match m {
-        TRAY | RESTORE => {
-            PostMessageW(h, m, w, l);
+        TRAY => {
+            if events::menu_event(m, l as u32) {
+                PostMessageW(h, OPEN_MENU, 0, 0);
+            }
+            return 0;
+        }
+        OPEN_MENU | RESTORE => {
             return 0;
         }
         WM_MOUSEACTIVATE => return MA_NOACTIVATE as _,
@@ -239,6 +244,59 @@ unsafe fn screens() -> Vec<POINT> {
     v.sort_by_key(|p| (p.x, p.y));
     v
 }
+const STARTUP_KEY: *const u16 = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
+const STARTUP_NAME: *const u16 = w!("Winny.Lumi");
+
+unsafe fn startup_registered() -> Result<bool, u32> {
+    use windows_sys::Win32::System::Registry::*;
+    let mut bytes = 0;
+    match RegGetValueW(
+        HKEY_CURRENT_USER,
+        STARTUP_KEY,
+        STARTUP_NAME,
+        RRF_RT_ANY,
+        null_mut(),
+        null_mut(),
+        &mut bytes,
+    ) {
+        ERROR_SUCCESS => Ok(true),
+        ERROR_FILE_NOT_FOUND => Ok(false),
+        error => Err(error),
+    }
+}
+
+unsafe fn toggle_startup() -> Result<(), u32> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::System::Registry::*;
+    let status = if startup_registered()? {
+        RegDeleteKeyValueW(HKEY_CURRENT_USER, STARTUP_KEY, STARTUP_NAME)
+    } else {
+        let exe = std::env::current_exe().map_err(|_| ERROR_FILE_NOT_FOUND)?;
+        let command: Vec<u16> = [34]
+            .into_iter()
+            .chain(exe.as_os_str().encode_wide())
+            .chain([34, 0])
+            .collect();
+        // The Run key accepts command lines up to 260 characters.
+        if command.len() > 260 {
+            return Err(ERROR_FILENAME_EXCED_RANGE);
+        }
+        RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            STARTUP_KEY,
+            STARTUP_NAME,
+            REG_SZ,
+            command.as_ptr().cast(),
+            (command.len() * size_of::<u16>()) as u32,
+        )
+    };
+    if status == ERROR_SUCCESS {
+        Ok(())
+    } else {
+        Err(status)
+    }
+}
+
 unsafe fn menu(h: HWND, c: [i32; 8], s: &State, now: u64) -> i32 {
     let m = CreatePopupMenu();
     add(
@@ -290,8 +348,18 @@ unsafe fn menu(h: HWND, c: [i32; 8], s: &State, now: u64) -> i32 {
         "Pratinjau",
         70,
         &[
-            "Diam", "Jalan", "Lari", "Tidur", "Musik", "Mengetik", "Makan", "Minum", "Cemberut",
-            "Senang", "Diangkat", "Melambai",
+            "Diam",
+            "Jalan",
+            "Lari",
+            "Tidur sampai diklik",
+            "Musik",
+            "Mengetik",
+            "Makan",
+            "Minum",
+            "Cemberut",
+            "Senang",
+            "Diangkat",
+            "Melambai",
         ],
         99,
     );
@@ -315,6 +383,12 @@ unsafe fn menu(h: HWND, c: [i32; 8], s: &State, now: u64) -> i32 {
     add(m, 64, "Reset posisi", false);
     add(m, 66, "Ketuk tempo musik", false);
     add(m, 67, "Tempo 96 BPM", false);
+    add(
+        m,
+        68,
+        "Mulai bersama Windows",
+        startup_registered().unwrap_or(false),
+    );
     add(m, 65, "Keluar", false);
     let p = cursor();
     let id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, h, null());
@@ -409,7 +483,8 @@ unsafe fn run() {
     let (mut goal, mut pause, mut frac, mut seed) =
         (None::<POINT>, 0, (0.0f64, 0.0f64), now as u32);
     let mut cache = std::collections::HashMap::new();
-    let mut key = (999, 0, false, 0);
+    let mut key = (999, 0, false, 0, false);
+    let mut fall = ground::Fall::default();
     let mut companion = rhythm::Companion::default();
     let mut smart = rhythm::Smart::new(seed);
     let mut landing = ground::Landing::default();
@@ -426,9 +501,12 @@ unsafe fn run() {
     let mut running = false;
     let mut pending = false;
 
+    let mut placed = None;
+    let mut last_motion = 0;
     let mut msg: MSG = zeroed();
     loop {
         let now = GetTickCount64();
+        let mut released = false;
         let mut clicked = false;
         let dt = (now - last).min(90);
         last = now;
@@ -440,6 +518,7 @@ unsafe fn run() {
                 tray(h, icon, NIM_MODIFY, "");
             }
             WM_LBUTTONDOWN => {
+                s.touch(now);
                 SetCapture(h);
                 down = Some(mouse);
                 dx = mouse.x - p.x;
@@ -455,6 +534,10 @@ unsafe fn run() {
                 if (mouse.x - q.x).abs() >= GetSystemMetrics(SM_CXDRAG)
                     || (mouse.y - q.y).abs() >= GetSystemMetrics(SM_CYDRAG)
                 {
+                    if s.awakening(now).is_some() {
+                        s.action = None;
+                        s.wake_until = 0;
+                    }
                     s.drag = true;
                     s.preview = None
                 }
@@ -470,6 +553,9 @@ unsafe fn run() {
                 down = None;
                 ReleaseCapture();
                 if s.drag {
+                    released = true;
+                    p.y = mouse.y - dy;
+                    p.x = mouse.x - dx;
                     dirty = true;
                     clicks.retain(|t| now - *t < 10000);
                     if now - start < 1600 && now >= cool {
@@ -494,9 +580,9 @@ unsafe fn run() {
                 key.0 = 999;
             }
             _ if m == WM_APP + 4 => tray(h, icon, NIM_ADD, ""),
-            _ if m == WM_RBUTTONUP
-                || (m == TRAY && matches!(msg.lParam as u32, WM_LBUTTONUP | WM_RBUTTONUP)) =>
-            {
+            WM_RBUTTONUP | OPEN_MENU | TRAY => {
+                // The outer loop arms a fresh deadline on either menu exit path.
+                KillTimer(h, 1);
                 let id = menu(h, c, &s, now);
                 if id == 0 {
                     msg = zeroed();
@@ -530,6 +616,20 @@ unsafe fn run() {
                         p.y = r.bottom - c[1] * d / 96;
                     }
                     65 => break,
+                    68 => {
+                        if let Err(code) = toggle_startup() {
+                            MessageBoxW(
+                                h,
+                                wide(&format!(
+                                    "Pengaturan mulai otomatis gagal. Kode Windows {code}."
+                                ))
+                                .as_ptr(),
+                                w!("Lumi"),
+                                MB_OK | MB_ICONWARNING | MB_TOPMOST,
+                            );
+                        }
+                    }
+
                     66 => {
                         beat = tap(&mut taps, at);
                         prev = 99
@@ -541,7 +641,7 @@ unsafe fn run() {
                     }
                     70..=81 => {
                         let i = (id - 70) as usize;
-                        s.preview = Some((i, at + duration(i).min(6000)));
+                        s.preview_clip(i, at);
                         s.hidden = false;
                         prev = 99;
                     }
@@ -554,7 +654,7 @@ unsafe fn run() {
             }
             _ => {}
         }
-        let (r, screen, dpi) = monitor(if s.drag {
+        let (r, screen, dpi) = monitor(if s.drag || released {
             mouse
         } else {
             POINT {
@@ -565,6 +665,9 @@ unsafe fn run() {
         let n = c[1] * dpi / 96;
         if !s.drag {
             p.x = bound(p.x, r.left, r.right, n);
+        }
+        if released {
+            fall.release(now, bound(p.y, r.top, r.bottom, n), r.bottom - n, n, dpi);
         }
         p.y = ground::y(r.bottom, n, s.drag, p.y);
         if dirty {
@@ -597,6 +700,16 @@ unsafe fn run() {
         GetSystemPowerStatus(&mut power);
         let quiet = c[5] == 1 || power.SystemStatusFlag == 1;
         s.walking = false;
+        let airborne = fall.tick(
+            now,
+            r.bottom - n,
+            quiet
+                || s.hidden
+                || s.full
+                || s.drag
+                || down.is_some()
+                || s.preview.is_some_and(|a| a.1 > now),
+        );
         let mut wait = 1000;
         let edge = r.bottom - n;
         let available = s.focus <= now
@@ -619,7 +732,9 @@ unsafe fn run() {
         let work = c[2] == 0 && s.idle < 60000;
         let old_target = smart.target;
         let safe = |to| rhythm::clear_path(p.x, to, p.y, n, (mouse.x, mouse.y));
-        let active = rhythm::allowed(&s, now, c[2], quiet, down.is_some()) && p.y == edge;
+        let active = airborne.is_none()
+            && rhythm::allowed(&s, now, c[2], quiet, down.is_some())
+            && p.y == edge;
         let near = !safe(p.x);
         let far = (mouse.x - p.x - n / 2).abs() > 2 * n || (mouse.y - p.y - n / 2).abs() > 2 * n;
         let look = attention.tick(now, active, near, far);
@@ -639,7 +754,10 @@ unsafe fn run() {
             frac = (0., 0.);
         }
 
-        if !quiet
+        let looking = smart.looking(now, p.x);
+        if !looking
+            && !quiet
+            && airborne.is_none()
             && down.is_none()
             && s.clip(now) == Some(0)
             && s.action.is_none_or(|a| a.1 <= now)
@@ -673,7 +791,7 @@ unsafe fn run() {
                     || ((mouse.x - p.x - n / 2).abs() < n && (mouse.y - p.y - n / 2).abs() < n)
                 {
                     goal = None;
-                    pause = now + 1300 + (seed % 2400) as u64;
+                    pause = now + 900 + (seed % 1700) as u64;
                     frac = (0., 0.);
                 } else {
                     let cap = if running && c[2] == 3 { 0.112 } else { 0.048 };
@@ -715,7 +833,11 @@ unsafe fn run() {
             let t = now.saturating_sub(since);
             let (mut f, mut delay) = frame(i, t);
             if i == 0 && s.action.is_some_and(|(k, d)| k == 0 && d > now) {
-                f = companion.face;
+                if let Some(pose) = s.awakening(now) {
+                    (f, delay) = pose;
+                } else {
+                    f = companion.face;
+                }
             }
             if i == 5 && s.focus > now && s.preview.is_none_or(|p| p.1 <= now) {
                 (f, delay) = rhythm::focus(t);
@@ -749,6 +871,10 @@ unsafe fn run() {
                 f = 2;
                 delay = delay.min(35000 - t % 35000);
             }
+            if !quiet && i == 3 && s.preview.is_none_or(|p| p.1 <= now) && t < 500 {
+                f = 36;
+                delay = delay.min(500 - t);
+            }
             if quiet {
                 f = match i {
                     9 | 11 => 1,
@@ -757,35 +883,70 @@ unsafe fn run() {
                 }
             }
             if rest > 0 {
+                if rest > 650 {
+                    f = 4;
+                    delay = rest - 650;
+                } else {
+                    f = 2;
+                    delay = rest;
+                }
+            }
+            if looking && i == 0 {
                 f = 4;
-                delay = rest;
+                delay = 80;
+            }
+            let mut squash = false;
+            if let Some((y, pose, squished)) = airborne {
+                p.y = y;
+                f = pose;
+                squash = squished;
+                lean = 0;
+                delay = 24;
             }
             wait = wait.min(delay);
             let k = (
                 f,
                 n,
-                left && (((i == 1 || i == 2) && s.walking) || rest > 0),
+                (left && (((i == 1 || i == 2) && s.walking) || rest > 650 || looking))
+                    || (!quiet && i == 0 && f == 2 && look.is_some() && mouse.x < p.x + n / 2),
                 lean,
+                squash,
             );
             if k != key || !shown {
                 if n != key.1 {
                     cache.clear()
                 }
                 let b = cache.entry(k).or_insert_with(|| {
-                    ground::margin(
+                    let pixels = ground::margin(
                         rhythm::sway(scale(f, n as usize, k.2), n as usize, lean),
                         n as usize,
-                    )
+                    );
+                    if squash {
+                        ground::compress(pixels, n as usize)
+                    } else {
+                        pixels
+                    }
                 });
                 if draw(h, p, n, b) {
+                    placed = Some((p.x, p.y));
                     key = k;
                     if !shown {
                         ShowWindow(h, SW_SHOWNOACTIVATE);
                         shown = true
                     }
                 }
-            } else if s.walking || s.drag || m != WM_TIMER {
-                SetWindowPos(h, HWND_TOPMOST, p.x, p.y, 0, 0, SWP_NOACTIVATE | SWP_NOSIZE);
+            } else if events::move_needed(placed, p.x, p.y)
+                && SetWindowPos(
+                    h,
+                    null_mut(),
+                    p.x,
+                    p.y,
+                    0,
+                    0,
+                    SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER,
+                ) != 0
+            {
+                placed = Some((p.x, p.y));
             }
         } else if shown {
             ShowWindow(h, SW_HIDE);
@@ -807,11 +968,23 @@ unsafe fn run() {
                 msg.message = WM_QUIT;
                 break;
             }
+            if msg.hwnd == h {
+                if msg.message == TRAY && !events::menu_event(TRAY, msg.lParam as u32) {
+                    continue;
+                }
+                if msg.message == WM_MOUSEMOVE {
+                    let tick = GetTickCount64();
+                    if !events::accept_motion(down.is_some(), tick, last_motion) {
+                        continue;
+                    }
+                    last_motion = tick;
+                }
+            }
             if msg.hwnd == h
                 && matches!(
                     msg.message,
                     WM_TIMER | WM_LBUTTONDOWN | WM_LBUTTONUP | WM_MOUSEMOVE | WM_RBUTTONUP | WM_APP
-                        ..=0x8004
+                        ..=OPEN_MENU
                 )
             {
                 break;

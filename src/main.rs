@@ -1,11 +1,14 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 #![cfg_attr(not(windows), allow(dead_code))]
+mod events;
 mod ground;
 mod rhythm;
+
 include!(concat!(env!("OUT_DIR"), "/clips.rs"));
 static PIX: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/pixels"));
 #[derive(Default)]
 struct State {
+    wake_until: u64,
     hidden: bool,
     full: bool,
     drag: bool,
@@ -17,6 +20,36 @@ struct State {
     preview: Option<(usize, u64)>,
 }
 impl State {
+    fn preview_clip(&mut self, i: usize, now: u64) {
+        self.wake_until = 0;
+        let until = if i == 3 {
+            self.action = None;
+            u64::MAX
+        } else {
+            now + duration(i).min(6000)
+        };
+        self.preview = Some((i, until));
+    }
+    fn touch(&mut self, now: u64) {
+        if self.preview == Some((3, u64::MAX)) {
+            self.preview = None;
+            self.idle = 0;
+            self.wake_until = now + 1550;
+            self.action = Some((0, self.wake_until));
+        }
+    }
+    fn awakening(&self, now: u64) -> Option<(usize, u64)> {
+        if self.action != Some((0, self.wake_until)) {
+            return None;
+        }
+        match self.wake_until.saturating_sub(now) {
+            0 => None,
+            t @ 1..=550 => Some((1, t)),
+            t @ 551..=1250 => Some((2, t - 550)),
+            t => Some((0, t - 1250)),
+        }
+    }
+
     fn clip(&self, now: u64) -> Option<usize> {
         if self.hidden || self.full {
             return None;
@@ -252,4 +285,46 @@ mod tests {
             assert_eq!(frame(i, t * 1000), seq[0])
         }
     }
+}
+
+#[test]
+fn manual_sleep_waits_for_touch() {
+    let mut s = State::default();
+    s.preview_clip(3, 100);
+    s.music = true;
+    s.focus = 500000;
+    s.walking = true;
+    for t in [101, 6500, 300001, 86_400_000] {
+        assert_eq!(s.clip(t), Some(3));
+    }
+    s.full = true;
+    assert_eq!(s.clip(500), None);
+    s.full = false;
+    assert_eq!(s.clip(600), Some(3));
+    s.touch(601);
+    assert_eq!(s.clip(601), Some(5));
+    s.preview_clip(1, 602);
+    assert_eq!(s.clip(7000), Some(5));
+}
+#[test]
+fn automatic_nap_still_ends_on_activity() {
+    let mut s = State {
+        idle: 300001,
+        ..Default::default()
+    };
+    assert_eq!(s.clip(0), Some(3));
+    s.idle = 0;
+    assert_eq!(s.clip(1), Some(0));
+}
+#[test]
+fn wake_sequence_ends_once() {
+    let mut s = State::default();
+    s.preview_clip(3, 1);
+    s.touch(100);
+    assert_eq!(s.awakening(100), Some((0, 300)));
+    assert_eq!(s.awakening(400), Some((2, 700)));
+    assert_eq!(s.awakening(1100), Some((1, 550)));
+    assert_eq!(s.awakening(1650), None);
+    s.touch(2000);
+    assert_eq!(s.awakening(2000), None);
 }
