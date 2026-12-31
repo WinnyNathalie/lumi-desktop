@@ -303,15 +303,15 @@ unsafe fn menu(h: HWND, c: [i32; 8], s: &State, now: u64) -> i32 {
         m,
         1,
         if s.hidden {
-            "Tampilkan Lumi"
+            "Show Lumi"
         } else {
-            "Sembunyikan Lumi"
+            "Hide Lumi"
         },
         false,
     );
     group(
         m,
-        "Ukuran",
+        "Size",
         10,
         &["48", "64", "96"],
         [48, 64, 96].iter().position(|&v| v == c[1]).unwrap(),
@@ -320,46 +320,46 @@ unsafe fn menu(h: HWND, c: [i32; 8], s: &State, now: u64) -> i32 {
         m,
         "Mode",
         20,
-        &["Pintar", "Tetap", "Taskbar", "Jelajah"],
+        &["Smart", "Stay Put", "Taskbar", "Explore"],
         c[2] as _,
     );
-    group(m, "Musik", 30, &["Otomatis", "Manual", "Mati"], c[3] as _);
+    group(m, "Music", 30, &["Auto", "Manual", "Off"], c[3] as _);
     group(
         m,
-        "Pengingat minum",
+        "Water Reminder",
         40,
-        &["Mati", "30 menit", "60 menit", "90 menit"],
+        &["Off", "30 min", "60 min", "90 min"],
         (c[4] / 30) as _,
     );
-    group(m, "Fokus", 50, &["25 menit", "45 menit", "60 menit"], 99);
+    group(m, "Focus", 50, &["25 min", "45 min", "60 min"], 99);
     if s.focus > now {
         add(
             m,
             53,
-            &format!("Batalkan fokus ({} menit)", (s.focus - now).div_ceil(60000)),
+            &format!("Cancel Focus ({} min)", (s.focus - now).div_ceil(60000)),
             false,
         );
     }
-    add(m, 60, "Kurangi gerakan", c[5] != 0);
-    add(m, 61, "Beri biskuit", false);
-    add(m, 62, "Minum", false);
+    add(m, 60, "Reduce Motion", c[5] != 0);
+    add(m, 61, "Give a Biscuit", false);
+    add(m, 62, "Drink", false);
     group(
         m,
-        "Pratinjau",
+        "Preview",
         70,
         &[
-            "Diam",
-            "Jalan",
-            "Lari",
-            "Tidur sampai diklik",
-            "Musik",
-            "Mengetik",
-            "Makan",
-            "Minum",
-            "Cemberut",
-            "Senang",
-            "Diangkat",
-            "Melambai",
+            "Idle",
+            "Walk",
+            "Run",
+            "Sleep Until Clicked",
+            "Music",
+            "Type",
+            "Eat",
+            "Drink",
+            "Grumpy",
+            "Happy",
+            "Picked Up",
+            "Wave",
         ],
         99,
     );
@@ -379,17 +379,17 @@ unsafe fn menu(h: HWND, c: [i32; 8], s: &State, now: u64) -> i32 {
             false,
         )
     }
-    AppendMenuW(m, MF_POPUP, sub as _, w!("Monitor (kiri ke kanan)"));
-    add(m, 64, "Reset posisi", false);
-    add(m, 66, "Ketuk tempo musik", false);
+    AppendMenuW(m, MF_POPUP, sub as _, w!("Monitor (Left to Right)"));
+    add(m, 64, "Reset Position", false);
+    add(m, 66, "Tap Music Tempo", false);
     add(m, 67, "Tempo 96 BPM", false);
     add(
         m,
         68,
-        "Mulai bersama Windows",
+        "Start with Windows",
         startup_registered().unwrap_or(false),
     );
-    add(m, 65, "Keluar", false);
+    add(m, 65, "Exit", false);
     let p = cursor();
     let id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, h, null());
     DestroyMenu(m);
@@ -621,7 +621,7 @@ unsafe fn run() {
                             MessageBoxW(
                                 h,
                                 wide(&format!(
-                                    "Pengaturan mulai otomatis gagal. Kode Windows {code}."
+                                    "Could not change the startup setting. Windows error {code}."
                                 ))
                                 .as_ptr(),
                                 w!("Lumi"),
@@ -687,7 +687,7 @@ unsafe fn run() {
         pending |= s.finish(now);
         if pending && !s.full && !s.hidden && !s.drag {
             pending = false;
-            tray(h, icon, NIM_MODIFY, "Fokus selesai. Waktunya istirahat.");
+            tray(h, icon, NIM_MODIFY, "Focus session complete. Time for a break.");
             s.action = Some((9, now + duration(9)))
         }
         if c[4] > 0 && now >= due {
